@@ -176,6 +176,7 @@ jobs:
     name: Build only sysroot - ${{ matrix.name }}
     runs-on: ubuntu-24.04
     strategy:
+      fail-fast: false
       matrix:
         include:
           - name: default
@@ -188,24 +189,45 @@ jobs:
           #   defines: -DWASI_SDK_EXCEPTIONS=ON
           - name: static
             defines: -DWASI_SDK_BUILD_SHARED=OFF
+          - name: wasi-sdk-34
+            compiler: wasi-sdk
+            wasi_sdk_version: 34
     steps:
       - uses: actions/checkout@v6
         with:
           fetch-depth: 0
       - uses: ./.github/actions/checkout
       - uses: ./.github/actions/install-deps
-      - run: cargo install wasm-component-ld@0.5.21
-      - name: Install LLVM 22
+      - name: Install LLVM 23
+        if: matrix.compiler != 'wasi-sdk'
         run: |
-          v=22
+          v=23
           rel=$(lsb_release -cs)
           wget -O - https://apt.llvm.org/llvm-snapshot.gpg.key | sudo tee /etc/apt/keyrings/llvm.asc
           echo "deb [signed-by=/etc/apt/keyrings/llvm.asc] http://apt.llvm.org/$rel/ llvm-toolchain-$rel-$v main" | sudo tee /etc/apt/sources.list.d/llvm-$v.list
           sudo apt-get update -y && sudo apt-get install -y clang-$v lld-$v
+          echo SYSROOT_CC=/usr/lib/llvm-$v/bin/clang >> $GITHUB_ENV
+          echo WASM_COMPONENT_LD_ROOT=$HOME/.cargo >> $GITHUB_ENV
+      - name: Install wasi-sdk ${{ matrix.wasi_sdk_version }}
+        if: matrix.compiler == 'wasi-sdk'
+        run: |
+          v=${{ matrix.wasi_sdk_version }}
+          curl -sSfL -o $RUNNER_TEMP/wasi-sdk.tar.gz \
+            https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-$v/wasi-sdk-$v.0-x86_64-linux.tar.gz
+          tar xzf $RUNNER_TEMP/wasi-sdk.tar.gz -C $RUNNER_TEMP
+          echo SYSROOT_CC=$RUNNER_TEMP/wasi-sdk-$v.0-x86_64-linux/bin/clang >> $GITHUB_ENV
+          # Replace the `wasm-component-ld` bundled with the release.
+          echo WASM_COMPONENT_LD_ROOT=$RUNNER_TEMP/wasi-sdk-$v.0-x86_64-linux >> $GITHUB_ENV
+      - run: |
+          ver=$(sed -n 's/^set(wasm_component_ld_version \(.*\))$/\1/p' cmake/wasi-sdk-toolchain.cmake)
+          test -n "$ver"
+          cargo install --locked --force --root "$WASM_COMPONENT_LD_ROOT" wasm-component-ld@$ver
+      # wasi-sdk-sysroot.cmake defaults to DUAL for clang 23+, which needs the patches above.
       - run: |
           cmake -G Ninja -B build -S . \
-            -DCMAKE_C_COMPILER=/usr/lib/llvm-22/bin/clang \
+            -DCMAKE_C_COMPILER=$SYSROOT_CC \
             -DCMAKE_SYSTEM_NAME=WASI \
+            -DWASI_SDK_EXCEPTIONS=OFF \
             -DWASI_SDK_INCLUDE_TESTS=ON \
             -DWASI_SDK_CPU_CFLAGS="" \
             -DCMAKE_C_LINKER_DEPFILE_SUPPORTED=OFF \
