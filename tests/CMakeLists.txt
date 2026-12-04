@@ -80,6 +80,10 @@ function(add_testcase test)
         add_dependencies(build-tests ${target_name})
         add_dependencies(${target_name} build)
 
+        separate_arguments(test_compile_flags NATIVE_COMMAND "${compile_flags}")
+        target_compile_options(${target_name} PRIVATE ${test_compile_flags})
+        target_link_options(${target_name} PRIVATE ${test_compile_flags})
+
         # Configure all the compile options necessary. For example `--target` here
         # if the target doesn't look like it's already in the name of the compiler
         # as well.
