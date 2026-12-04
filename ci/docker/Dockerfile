@@ -31,3 +31,10 @@ RUN ARCH=$(uname -m) \
 # Tell programs to cache in a location that both isn't a `--volume` mounted root
 # and isn't `/root` in the container as that won't be writable during the build.
 ENV XDG_CACHE_HOME /tmp/cache
+
+# The default compiler, gcc, apparently produces clang compiler binaries that
+# behave differently when compiled on x86_64 vs aarch64. One example seems to be
+# C++ function argument evaluation order where gcc has different behavior across
+# architectures. In any case clang seems more deterministic...
+ENV CC=clang
+ENV CXX=clang++

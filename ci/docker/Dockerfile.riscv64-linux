@@ -23,6 +23,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # subprocess cmake invocations, but env vars are).
 ENV CARGO_TARGET_RISCV64GC_UNKNOWN_LINUX_GNU_LINKER=riscv64-linux-gnu-gcc
 
+# See `ci/docker/Dockerfile` for why clang is favored
+ENV CC=clang
+ENV CXX=clang++
+
 # Tell programs to cache in a location that both isn't a `--volume` mounted root
 # and isn't `/root` in the container as that won't be writable during the build.
 ENV XDG_CACHE_HOME=/tmp/cache
