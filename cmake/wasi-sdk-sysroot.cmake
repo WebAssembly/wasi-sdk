@@ -21,10 +21,8 @@ message(STATUS "Found executable for `ar`: ${CMAKE_AR}")
 find_program(MAKE make REQUIRED)
 
 set(EXCEPTIONS_DEFAULT "OFF")
-set(COOP_THREADS_POSSIBLE OFF)
 if(CMAKE_C_COMPILER_VERSION VERSION_GREATER_EQUAL 23.0.0)
   set(EXCEPTIONS_DEFAULT "DUAL")
-  set(COOP_THREADS_POSSIBLE ON)
 endif()
 
 execute_process(
@@ -56,7 +54,6 @@ endif()
 
 set(wasi_tmp_install ${CMAKE_CURRENT_BINARY_DIR}/install)
 set(wasi_sysroot ${wasi_tmp_install}/share/wasi-sysroot)
-set(coop_threads_sysroot ${wasi_sysroot}/experimental-coop-threads)
 set(wasi_resource_dir ${wasi_tmp_install}/wasi-resource-dir)
 
 if(WASI_SDK_DEBUG_PREFIX_MAP)
@@ -227,10 +224,6 @@ function(define_wasi_libc_sub sysroot target target_suffix lto)
   endif()
 
   set(header_dir ${sysroot}/../libc-tmp-include)
-  if (${sysroot} STREQUAL ${coop_threads_sysroot})
-    list(APPEND extra_cmake_args -DENABLE_COOP_THREADS=ON)
-    set(header_dir ${sysroot}/include)
-  endif()
 
   ExternalProject_Add(wasi-libc-${target}${target_suffix}-build
     SOURCE_DIR ${wasi_libc}
@@ -261,12 +254,6 @@ function(define_wasi_libc target)
   define_wasi_libc_sub(${wasi_sysroot} ${target} "" OFF)
   if(WASI_SDK_LTO)
     define_wasi_libc_sub(${wasi_sysroot} ${target} "-lto" ON)
-  endif()
-
-  # Temporary wasip3 experimental coop threads sysroot before it's enabled by
-  # default.
-  if (${target} STREQUAL wasm32-wasip3 AND ${COOP_THREADS_POSSIBLE})
-    define_wasi_libc_sub(${coop_threads_sysroot} ${target} "-coop" OFF)
   endif()
 endfunction()
 
@@ -346,12 +333,6 @@ function(define_libcxx_sub sysroot target target_suffix extra_target_flags extra
 
 
   set(header_dir ${sysroot}/../cpp-tmp-include/${target}${exnsuffix})
-  if (${sysroot} STREQUAL ${coop_threads_sysroot})
-    set(header_dir ${sysroot}/include/${target}${exnsuffix})
-    # FIXME(WebAssembly/wasi-libc#813) - shared libraries don't work with coop
-    # threads right now.
-    set(shared OFF)
-  endif()
 
   set(extra_cflags_list ${CMAKE_C_FLAGS} ${extra_flags})
   list(JOIN extra_cflags_list " " extra_cflags)
@@ -473,17 +454,6 @@ function(define_libcxx target)
     COMMAND ${CMAKE_COMMAND} -E make_directory ${wasi_sysroot}/include/c++/v1
     COMMENT "creating libcxx-specific header file folder")
   add_dependencies(libcxx-${target} libcxx-${target}-extra-dir)
-
-  # Temporary wasip3 experimental coop threads sysroot before it's enabled by
-  # default.
-  if (${target} STREQUAL wasm32-wasip3 AND ${COOP_THREADS_POSSIBLE})
-    define_libcxx_and_lto(${coop_threads_sysroot} ${target} "-coop" OFF)
-
-    add_custom_target(libcxx-${target}-extra-dir-coop-threads-sysroot
-      COMMAND ${CMAKE_COMMAND} -E make_directory ${coop_threads_sysroot}/include/c++/v1
-      COMMENT "creating libcxx-specific header file folder")
-    add_dependencies(libcxx-${target} libcxx-${target}-extra-dir-coop-threads-sysroot)
-  endif()
 endfunction()
 
 add_custom_target(build-libcxx)
