@@ -56,9 +56,13 @@ endfunction()
 # * `PASS_REGULAR_EXPRESSION` - same as the CTest property
 # * `ENV` - env vars (the `--env` flag in Wasmtime) to pass to the test.
 # * `COMPILE_ONLY` - does not actually execute this test, just compiles it.
+# * `NO_LTO_EXCEPTIONS` - builds this test but disables running it with `-flto`
+#   when exceptions are enabled. With LTO, code generation happens at link time
+#   and clang doesn't pass `-wasm-enable-eh` to the linker, so the generated
+#   code has no exception handlers and a thrown exception is never caught.
 function(add_testcase test)
   set(options EMULATED_CLOCKS EMULATED_MMAN EMULATED_SIGNAL
-    PRINTSCAN_LONG_DOUBLE FSDIR COMPILE_ONLY)
+    PRINTSCAN_LONG_DOUBLE FSDIR COMPILE_ONLY NO_LTO_EXCEPTIONS)
   set(oneValueArgs PASS_REGULAR_EXPRESSION)
   set(multiValueArgs ENV)
   cmake_parse_arguments(PARSE_ARGV 1 arg "${options}" "${oneValueArgs}" "${multiValueArgs}")
@@ -79,6 +83,10 @@ function(add_testcase test)
         add_executable(${target_name} ${test})
         add_dependencies(build-tests ${target_name})
         add_dependencies(${target_name} build)
+
+        separate_arguments(test_compile_flags NATIVE_COMMAND "${compile_flags}")
+        target_compile_options(${target_name} PRIVATE ${test_compile_flags})
+        target_link_options(${target_name} PRIVATE ${test_compile_flags})
 
         # Configure all the compile options necessary. For example `--target` here
         # if the target doesn't look like it's already in the name of the compiler
@@ -219,6 +227,11 @@ function(add_testcase test)
         )
         if (arg_PASS_REGULAR_EXPRESSION)
           set_tests_properties(test-${target_name} PROPERTIES PASS_REGULAR_EXPRESSION ${arg_PASS_REGULAR_EXPRESSION})
+        endif()
+        # Matches the condition above that compiles C++ tests with exceptions.
+        if (arg_NO_LTO_EXCEPTIONS AND NOT (WASI_SDK_EXCEPTIONS STREQUAL "OFF")
+            AND compile_flags MATCHES "-flto")
+          set_tests_properties(test-${target_name} PROPERTIES DISABLED TRUE)
         endif()
       endforeach()
     endforeach()
