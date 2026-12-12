@@ -1,0 +1,31 @@
+diff --git a/clang/lib/Driver/ToolChains/WebAssembly.cpp b/clang/lib/Driver/ToolChains/WebAssembly.cpp
+index b67b1321a4bf..2e3f4eae486a 100644
+--- a/clang/lib/Driver/ToolChains/WebAssembly.cpp
++++ b/clang/lib/Driver/ToolChains/WebAssembly.cpp
+@@ -184,6 +184,26 @@ void wasm::Linker::ConstructJob(Compilation &C, const JobAction &JA,
+ 
+   AddLinkerInputs(ToolChain, Inputs, Args, CmdArgs, JA);
+ 
++  // With LTO, code is generated at link time, so the backend options for Wasm
++  // exception handling and setjmp/longjmp that are passed when compiling must
++  // also be passed to the linker. Use `--mllvm=` because `wasm-component-ld`
++  // doesn't forward the value of a separate `-mllvm <value>`.
++  if (ToolChain.isUsingLTO(Args)) {
++    if (Args.hasArg(options::OPT_fwasm_exceptions))
++      CmdArgs.push_back("--mllvm=-wasm-enable-eh");
++    for (const Arg *A : Args.filtered(options::OPT_mllvm)) {
++      StringRef Opt = A->getValue(0);
++      for (const auto *Option :
++           {"-wasm-enable-eh", "-wasm-enable-sjlj", "-wasm-use-legacy-eh"}) {
++        if (Opt.starts_with(Option)) {
++          A->claim();
++          CmdArgs.push_back(Args.MakeArgString("--mllvm=" + Opt));
++          break;
++        }
++      }
++    }
++  }
++
+   if (WantsCooperativeMultithreading(ToolChain.getTriple(), Args))
+     CmdArgs.push_back("--cooperative-threading");
+ 

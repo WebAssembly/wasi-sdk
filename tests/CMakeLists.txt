@@ -135,6 +135,12 @@ function(add_testcase test)
 
             target_compile_options(${target_name} PRIVATE -fwasm-exceptions -mllvm -wasm-use-legacy-eh=false)
             target_link_options(${target_name} PRIVATE -fwasm-exceptions)
+            # With `-flto` code is generated at link time, so the linker needs
+            # `-wasm-use-legacy-eh=false` too. Clang passes it on to the linker
+            # (see `src/llvm-toolchain-lto-wasm-eh.patch`).
+            if(compile_flags MATCHES "-flto")
+              target_link_options(${target_name} PRIVATE -mllvm -wasm-use-legacy-eh=false)
+            endif()
             target_link_libraries(${target_name} unwind)
           else()
             target_compile_options(${target_name} PRIVATE -fno-exceptions)
