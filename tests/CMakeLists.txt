@@ -80,6 +80,10 @@ function(add_testcase test)
         add_dependencies(build-tests ${target_name})
         add_dependencies(${target_name} build)
 
+        separate_arguments(test_compile_flags NATIVE_COMMAND "${compile_flags}")
+        target_compile_options(${target_name} PRIVATE ${test_compile_flags})
+        target_link_options(${target_name} PRIVATE ${test_compile_flags})
+
         # Configure all the compile options necessary. For example `--target` here
         # if the target doesn't look like it's already in the name of the compiler
         # as well.
@@ -131,6 +135,12 @@ function(add_testcase test)
 
             target_compile_options(${target_name} PRIVATE -fwasm-exceptions -mllvm -wasm-use-legacy-eh=false)
             target_link_options(${target_name} PRIVATE -fwasm-exceptions)
+            # With `-flto` code is generated at link time, so the linker needs
+            # `-wasm-use-legacy-eh=false` too. Clang passes it on to the linker
+            # (see `src/llvm-toolchain-lto-wasm-eh.patch`).
+            if(compile_flags MATCHES "-flto")
+              target_link_options(${target_name} PRIVATE -mllvm -wasm-use-legacy-eh=false)
+            endif()
             target_link_libraries(${target_name} unwind)
           else()
             target_compile_options(${target_name} PRIVATE -fno-exceptions)

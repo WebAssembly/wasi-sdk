@@ -464,9 +464,16 @@ foreach(target IN LISTS WASI_SDK_TARGETS)
   add_dependencies(build-libcxx libcxx-${target})
 endforeach()
 
+# Make shared libraries visible in the LTO library directories, see the script
+# for details.
+add_custom_target(lto-shared-libs
+  COMMAND ${CMAKE_COMMAND} -DSYSROOT=${wasi_sysroot}
+    -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/wasi-sdk-lto-shared-libs.cmake
+  DEPENDS build-wasi-libc build-libcxx)
+
 # Add a top-level `build` target as well as `build-$target` targets.
 add_custom_target(build ALL)
-add_dependencies(build wasi-libc libcxx compiler-rt)
+add_dependencies(build wasi-libc libcxx compiler-rt lto-shared-libs)
 
 # =============================================================================
 # sysroot header logic
